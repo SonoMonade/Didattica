@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Atkinson Hyperlegible', 'Inter', system-ui, -apple-system, sans-serif;
+    color: #111111;
+    background-color: #FFFFFF;
+    line-height: 1.6;
+  }
+}
+
+/* Swiss Editorial high-contrast styling */
+.swiss-card {
+  background-color: #F7F7F7;
+  border: 1px solid #111111;
+  border-radius: 0px;
+}
+
+.swiss-button {
+  border: 1px solid #111111;
+  background-color: #FFFFFF;
+  color: #111111;
+  font-weight: 700;
+  border-radius: 0px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.swiss-button:hover {
+  background-color: #111111;
+  color: #FFFFFF;
+}
+
+.swiss-button-primary {
+  border: 1px solid #111111;
+  background-color: #111111;
+  color: #FFFFFF;
+  font-weight: 700;
+  border-radius: 0px;
+  transition: background-color 0.15s ease;
+}
+
+.swiss-button-primary:hover {
+  background-color: #333333;
+}
+
+.swiss-input {
+  border: 1px solid #111111;
+  background-color: #FFFFFF;
+  color: #111111;
+  border-radius: 0px;
+  padding: 0.5rem 0.75rem;
+}
+
+.swiss-input:focus {
+  outline: 2px solid #111111;
+  outline-offset: 1px;
+}
+
+/* Print styling */
+@media print {
+  body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  
+  .no-print {
+    display: none !important;
+  }
+  
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
+  /* Force page breaks cleanly if needed */
+  .page-break {
+    page-break-after: always;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SedaDidattica - Schede Didattiche Accessibili",
+  "description": "Generatore di schede didattiche semplificate e accessibili per studenti con difficoltà di comprensione (DSA/BES) tramite IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
