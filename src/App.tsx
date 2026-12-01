@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   FileText, Upload, Sparkles, Printer, Sliders, Eye, EyeOff, 
   Plus, Trash2, Edit3, Check, RefreshCw, BookOpen, Layers, 
   HelpCircle, AlertCircle, Bookmark, Copy, Download, Network, MessageSquare, ExternalLink, Image as ImageIcon, Search
 } from 'lucide-react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 interface ContentBlock {
   sottotitolo: string;
@@ -180,7 +182,6 @@ function CaaSymbolBox({
   const [loading, setLoading] = useState<boolean>(false);
   const [showPicker, setShowPicker] = useState<boolean>(false);
   const [manualQuery, setManualQuery] = useState<string>(lemma);
-  const [isSearchingManual, setIsSearchingManual] = useState<boolean>(false);
 
   useEffect(() => {
     setManualQuery(lemma);
@@ -202,7 +203,6 @@ function CaaSymbolBox({
         if (!res.ok) throw new Error('Network error');
         let data = await res.json();
         
-        // If no results with lemma, try alternativa
         if ((!data || data.length === 0) && alternativa && query !== alternativa) {
           res = await fetch(`https://api.arasaac.org/v1/pictograms/it/search/${encodeURIComponent(alternativa)}`);
           if (res.ok) {
@@ -237,11 +237,10 @@ function CaaSymbolBox({
     };
   }, [lemma, alternativa]);
 
-  const handleManualSearch = async (e: React.FormEvent) => {
+  const handleManualSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualQuery.trim()) return;
     onLemmaChange(manualQuery.trim());
-    setIsSearchingManual(false);
     setShowPicker(false);
   };
 
@@ -250,7 +249,6 @@ function CaaSymbolBox({
   return (
     <div className="flex flex-col items-center justify-center bg-[#FFFFFF] border border-[#111111] p-2 min-h-[120px] text-center relative">
       
-      {/* Pictogram Clickable Box */}
       <div 
         onClick={() => setShowPicker(!showPicker)}
         className="w-20 h-20 flex items-center justify-center mb-1 bg-[#FFFFFF] border border-[#111111] cursor-pointer hover:bg-neutral-50 transition relative group"
@@ -271,7 +269,6 @@ function CaaSymbolBox({
         </div>
       </div>
 
-      {/* Lemma label */}
       {isEditing ? (
         <input
           type="text"
@@ -286,7 +283,6 @@ function CaaSymbolBox({
         </span>
       )}
 
-      {/* Picker Modal for Variants / Manual Search */}
       {showPicker && (
         <div className="absolute top-0 left-0 right-0 z-20 bg-white border-2 border-[#111111] p-3 shadow-lg text-left">
           <div className="flex items-center justify-between mb-2 border-b border-[#111111] pb-1">
@@ -360,8 +356,11 @@ export default function App() {
   const [isEditing, setIsEditing] = useState<boolean>(false);
   
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'controls' | 'workspace'>('controls');
+
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -414,6 +413,48 @@ export default function App() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!sheetRef.current) return;
+    setIsDownloadingPdf(true);
+    try {
+      const canvas = await html2canvas(sheetRef.current, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#FFFFFF'
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      let heightLeft = pdfHeight;
+      let position = 0;
+      
+      pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+      heightLeft -= pdf.internal.pageSize.getHeight();
+      
+      while (heightLeft >= 0) {
+        position = heightLeft - pdfHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+        heightLeft -= pdf.internal.pageSize.getHeight();
+      }
+      
+      const filename = sheet?.titolo_semplificato 
+        ? `${sheet.titolo_semplificato.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.pdf` 
+        : 'scheda_didattica_inclusiva.pdf';
+        
+      pdf.save(filename);
+    } catch (err) {
+      console.error('PDF export error:', err);
+      window.print();
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const updateSheetField = (field: keyof EducationalSheet, value: any) => {
@@ -508,11 +549,12 @@ export default function App() {
           </div>
 
           <button
-            onClick={handlePrint}
-            className="swiss-button px-4 py-2 text-sm flex items-center gap-2 cursor-pointer shadow-none"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            className="swiss-button-primary px-4 py-2 text-sm flex items-center gap-2 cursor-pointer shadow-none"
           >
-            <Printer size={16} />
-            <span>Stampa / PDF A4</span>
+            {isDownloadingPdf ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
+            <span>{isDownloadingPdf ? 'Generazione PDF...' : 'Salva PDF A4'}</span>
           </button>
         </div>
       </header>
@@ -664,8 +706,8 @@ export default function App() {
           )}
 
           <div className="mt-auto border-t border-[#111111] pt-4 text-xs text-neutral-600 space-y-1">
-            <p className="font-bold">✨ API ARASAAC Integrata</p>
-            <p>Caricamento automatico di pittogrammi reali con selettore varianti e ricerca manuale.</p>
+            <p className="font-bold">✨ Esportazione PDF A4</p>
+            <p>Salvataggio diretto in alta qualità con jsPDF e html2canvas.</p>
           </div>
 
         </aside>
@@ -710,18 +752,20 @@ export default function App() {
               </button>
 
               <button
-                onClick={handlePrint}
-                className="swiss-button-primary px-3 py-1 text-xs flex items-center gap-1"
+                onClick={handleDownloadPdf}
+                disabled={isDownloadingPdf}
+                className="swiss-button-primary px-3 py-1 text-xs flex items-center gap-1 cursor-pointer"
               >
-                <Printer size={14} />
-                <span>Stampa A4</span>
+                <Download size={14} />
+                <span>{isDownloadingPdf ? 'PDF...' : 'Salva PDF'}</span>
               </button>
             </div>
           </div>
 
-          {/* The Educational Sheet Card */}
+          {/* The Educational Sheet Card with ref for jsPDF export */}
           {sheet ? (
             <div 
+              ref={sheetRef}
               className={`print-sheet bg-[#FFFFFF] border-2 border-[#111111] p-6 md:p-10 space-y-8 relative shadow-sm`}
               style={{ fontSize: `${fontSize}px`, letterSpacing: dyslexiaFont ? '0.05em' : 'normal', lineHeight: dyslexiaFont ? '1.8' : '1.6' }}
             >
@@ -730,9 +774,9 @@ export default function App() {
               <div className="border-b-2 border-[#111111] pb-6">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold uppercase tracking-widest px-2.5 py-1 bg-[#111111] text-[#FFFFFF]">
-                    {sheet.materia_presunta || materia} • Scheda CAA ARASAAC
+                    {sheet.materia_presunta || materia} • Scheda Inclusiva
                   </span>
-                  <span className="text-xs font-medium text-neutral-600">Comunicazione Aumentativa Alternativa</span>
+                  <span className="text-xs font-medium text-neutral-600">SedaDidattica • ARASAAC</span>
                 </div>
 
                 {isEditing ? (
@@ -770,15 +814,6 @@ export default function App() {
                       <MessageSquare size={18} />
                       <span>Sequenza CAA con Pittogrammi ARASAAC</span>
                     </h3>
-                    <a
-                      href="https://arasaac.org"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="no-print text-xs font-bold underline flex items-center gap-1 text-blue-700"
-                    >
-                      <span>Catalogo ARASAAC</span>
-                      <ExternalLink size={12} />
-                    </a>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -794,7 +829,6 @@ export default function App() {
                           </button>
                         )}
 
-                        {/* ARASAAC Symbol Box */}
                         <CaaSymbolBox
                           lemma={item.lemma_caa}
                           alternativa={item.alternativa_lemma}
@@ -802,7 +836,6 @@ export default function App() {
                           onLemmaChange={(newLemma) => updateCaaSentence(idx, 'lemma_caa', newLemma)}
                         />
 
-                        {/* Sentence Text & Context */}
                         <div className="bg-[#FFFFFF] border border-[#111111] p-3 flex-1 flex flex-col justify-between">
                           {isEditing ? (
                             <textarea
