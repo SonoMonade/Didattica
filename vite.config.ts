@@ -3,6 +3,15 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, '.', '');
+  return {
+    base: '/Didattica/',
+    // ... resto della configurazione
+  };
+});
+
+
 
 export default defineConfig(() => {
   return {
