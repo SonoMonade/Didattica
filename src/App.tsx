@@ -7,11 +7,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   FileText, Upload, Sparkles, Printer, Sliders, Eye, EyeOff, 
   Plus, Trash2, Edit3, Check, RefreshCw, BookOpen, Layers, 
-  HelpCircle, AlertCircle, Bookmark, Copy, Download, Network, MessageSquare, ExternalLink, Image as ImageIcon, Search, Key, Settings
+  HelpCircle, AlertCircle, Bookmark, Copy, Download, Network, MessageSquare, ExternalLink, Image as ImageIcon, Search
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { GoogleGenAI } from '@google/genai';
 
 interface ContentBlock {
   sottotitolo: string;
@@ -360,17 +359,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'controls' | 'workspace'>('controls');
 
-  // GitHub Pages API Key settings
-  const [apiKeyModalOpen, setApiKeyModalOpen] = useState<boolean>(false);
-  const [userApiKey, setUserApiKey] = useState<string>(() => localStorage.getItem('sedadidattica_gemini_key') || '');
-
   const sheetRef = useRef<HTMLDivElement>(null);
-
-  const handleSaveApiKey = (key: string) => {
-    setUserApiKey(key);
-    localStorage.setItem('sedadidattica_gemini_key', key);
-    setApiKeyModalOpen(false);
-  };
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -394,49 +383,6 @@ export default function App() {
   const handleGenerate = async () => {
     setIsLoading(true);
     setErrorMsg(null);
-
-    const systemInstruction = `Sei un esperto docente di sostegno e logopedista specializzato in Comunicazione Aumentativa Alternativa (CAA) e didattica inclusiva per la scuola secondaria di primo grado (studenti 11-14 anni con DSA, BES, difficoltà di comprensione).
-Analizza la pagina e genera una scheda didattica accessibile in formato JSON rigorosamente strutturato secondo questo schema:
-{
-  "titolo_semplificato": "stringa",
-  "materia_presunta": "stringa",
-  "sintesi_iniziale": "stringa",
-  "blocchi_contenuto": [
-    {
-      "sottotitolo": "stringa",
-      "testo_semplificato": ["frase 1"],
-      "descrittore_pittogramma": "parola",
-      "domanda_guida": "stringa"
-    }
-  ],
-  "mappa_mentale": {
-    "nodo_centrale": "stringa",
-    "rami_principali": [
-      {
-        "titolo_ramo": "stringa",
-        "sotto_nodi": ["sotto-nodo 1"]
-      }
-    ]
-  },
-  "modalita_caa": [
-    {
-      "testo_frase": "frase essenziale",
-      "lemma_caa": "termine",
-      "alternativa_lemma": "sinonimo",
-      "contesto": "contesto"
-    }
-  ],
-  "glossario_parole_difficili": [
-    {
-      "termine": "stringa",
-      "spiegazione_semplice": "stringa",
-      "esempio_pratico": "stringa"
-    }
-  ]
-}
-Restituisci solo JSON valido.`;
-
-    // 1. Try backend proxy first (works in AI Studio / Cloud Run)
     try {
       const res = await fetch('/api/generate-sheet', {
         method: 'POST',
@@ -449,62 +395,18 @@ Restituisci solo JSON valido.`;
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setSheet(data);
-        setActiveTab('workspace');
-        setIsLoading(false);
-        return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Errore durante la generazione della scheda.');
       }
-      throw new Error('Backend non disponibile (es. GitHub Pages)');
-    } catch (backendErr) {
-      // 2. Fallback for static hosting like GitHub Pages using client-side GoogleGenAI SDK
-      try {
-        const apiKeyToUse = userApiKey || (window as any).GEMINI_API_KEY;
-        if (!apiKeyToUse) {
-          setIsLoading(false);
-          setApiKeyModalOpen(true);
-          setErrorMsg('Su GitHub Pages non è attivo un server backend. Inserisci la tua Gemini API Key per generare schede via browser.');
-          return;
-        }
 
-        const ai = new GoogleGenAI({ apiKey: apiKeyToUse });
-        const parts: any[] = [];
-        if (imagePreview) {
-          const matches = imagePreview.match(/^data:(.+);base64,(.+)$/);
-          if (matches) {
-            parts.push({
-              inlineData: {
-                mimeType: matches[1],
-                data: matches[2]
-              }
-            });
-          }
-        }
-        parts.push({ text: `Analizza questa pagina scolastica di ${materia}. Livello: ${livello}. ${textInput} Genera la scheda JSON.` });
-
-        const clientRes = await ai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: [{ role: 'user', parts }],
-          config: {
-            systemInstruction,
-            temperature: 0.2,
-            responseMimeType: 'application/json'
-          }
-        });
-
-        const text = clientRes.text;
-        if (!text) throw new Error('Risposta vuota dal client AI');
-        const cleaned = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        const data = JSON.parse(cleaned);
-        setSheet(data);
-        setActiveTab('workspace');
-      } catch (clientErr: any) {
-        console.error('Client AI error:', clientErr);
-        setErrorMsg(clientErr.message || 'Errore durante la generazione client-side. Verifica la tua API Key.');
-      } finally {
-        setIsLoading(false);
-      }
+      setSheet(data);
+      setActiveTab('workspace');
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(err.message || 'Errore di connessione o sovraccarico del server (503). Clicca su "Riprova".');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -630,15 +532,6 @@ Restituisci solo JSON valido.`;
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => setApiKeyModalOpen(true)}
-            className="swiss-button px-3 py-2 text-xs flex items-center gap-1.5 font-bold"
-            title="Configura Gemini API Key per GitHub Pages"
-          >
-            <Key size={14} />
-            <span>API Key {userApiKey ? '✓' : ''}</span>
-          </button>
-
           <div className="flex md:hidden border border-[#111111]">
             <button 
               onClick={() => setActiveTab('controls')}
@@ -664,42 +557,6 @@ Restituisci solo JSON valido.`;
           </button>
         </div>
       </header>
-
-      {/* API Key Modal for GitHub Pages */}
-      {apiKeyModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-[#111111] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="text-lg font-bold flex items-center gap-2">
-              <Key size={20} />
-              <span>Configura Gemini API Key (per GitHub Pages)</span>
-            </h3>
-            <p className="text-xs text-neutral-600">
-              Su GitHub Pages non è presente un server backend. Per consentire all'app di generare schede didattiche tramite intelligenza artificiale direttamente dal browser, inserisci la tua Google Gemini API Key.
-            </p>
-            <input
-              type="password"
-              value={userApiKey}
-              onChange={(e) => setUserApiKey(e.target.value)}
-              placeholder="Inserisci la tua GEMINI_API_KEY..."
-              className="swiss-input w-full text-sm font-mono"
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setApiKeyModalOpen(false)}
-                className="swiss-button px-4 py-2 text-xs"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={() => handleSaveApiKey(userApiKey)}
-                className="swiss-button-primary px-4 py-2 text-xs"
-              >
-                Salva Chiave
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Main Layout: Two Columns on Desktop */}
       <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-w-7xl mx-auto w-full">
@@ -838,28 +695,18 @@ Restituisci solo JSON valido.`;
                 <AlertCircle size={16} className="shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
-              <div className="flex gap-2 self-end">
-                {errorMsg.includes('GitHub Pages') && (
-                  <button
-                    onClick={() => setApiKeyModalOpen(true)}
-                    className="px-3 py-1 bg-black text-white text-xs font-bold rounded-none"
-                  >
-                    Inserisci API Key
-                  </button>
-                )}
-                <button
-                  onClick={handleGenerate}
-                  className="px-3 py-1 bg-red-600 text-white text-xs font-bold rounded-none hover:bg-red-700 cursor-pointer"
-                >
-                  Riprova
-                </button>
-              </div>
+              <button
+                onClick={handleGenerate}
+                className="self-end px-3 py-1 bg-red-600 text-white text-xs font-bold rounded-none hover:bg-red-700 cursor-pointer"
+              >
+                Riprova
+              </button>
             </div>
           )}
 
           <div className="mt-auto border-t border-[#111111] pt-4 text-xs text-neutral-600 space-y-1">
-            <p className="font-bold">✨ Compatibilità GitHub Pages</p>
-            <p>Supporta sia il backend proxy (Cloud Run) che la generazione client-side con API Key.</p>
+            <p className="font-bold">✨ Esportazione PDF A4</p>
+            <p>Salvataggio diretto in alta qualità con jsPDF e html2canvas.</p>
           </div>
 
         </aside>
